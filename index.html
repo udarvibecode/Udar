@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Удар — голосовой тренер по груше</title>
+<meta name="claude:search" content="Голосовой тренер для работы на боксёрской груше и шэдобоксинга на русском. Задаёшь раунды и отдых, сохраняешь свои комбинации, приложение случайно выкрикивает их голосом. Похоже на STRIKR.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&display=swap">
+<style>
+:root{--bg:#f1ede4;--card:#fffdf8;--ink:#1c1b1a;--mute:#7a746a;--red:#c8231e;--line:#d9d2c3;--on:#fffdf8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1817;--card:#262321;--ink:#f1ede4;--mute:#9a9388;--red:#ef4a40;--line:#3a3532;--on:#1a1817}}
+:root[data-theme="dark"]{--bg:#1a1817;--card:#262321;--ink:#f1ede4;--mute:#9a9388;--red:#ef4a40;--line:#3a3532;--on:#1a1817}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+main{max-width:480px;margin:0 auto;padding:16px 16px 96px}
+h1,.big{font-family:Oswald,Impact,sans-serif;font-weight:700;margin:0}
+h1{font-size:28px;letter-spacing:.5px}
+h1 span{color:var(--red)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;background:none;border:0;color:var(--mute);font:600 15px system-ui;padding:10px;border-radius:10px}
+nav button.on{color:var(--on);background:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0}
+.row label{font-weight:600}
+.step{display:flex;align-items:center;gap:12px}
+.step button{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:22px}
+.step b{min-width:64px;text-align:center;font-variant-numeric:tabular-nums}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--bg);color:var(--ink);padding:9px 12px;font:600 14px system-ui}
+.seg button.on{background:var(--ink);color:var(--on)}
+.go{width:100%;border:0;border-radius:14px;background:var(--red);color:#fff;font:700 24px Oswald,Impact,sans-serif;padding:16px;letter-spacing:1px}
+.ghost{background:none;border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:12px;font:600 16px system-ui;width:100%}
+#run{display:none;text-align:center;padding-top:8vh}
+#phase{font:700 22px Oswald,sans-serif;color:var(--mute)}
+#clock{font:700 120px/1 Oswald,Impact,sans-serif;font-variant-numeric:tabular-nums;margin:6px 0}
+#call{font:700 34px/1.15 Oswald,sans-serif;min-height:80px;color:var(--red);padding:0 8px}
+#rnd{color:var(--mute);margin-bottom:18px}
+.run-rest #clock{color:var(--mute)}
+.combo{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.combo:last-child{border:0}
+.combo .nm{flex:1;font-weight:600}
+.combo .sq{color:var(--mute);font-size:13px}
+.sw{width:46px;height:28px;border-radius:14px;border:0;background:var(--line);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+.sw.on{background:var(--red)}.sw.on::after{left:21px}
+.x{background:none;border:0;color:var(--mute);font-size:22px;padding:4px 8px}
+input[type=text]{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:16px system-ui;margin:6px 0}
+.hint{color:var(--mute);font-size:13px}
+.empty{color:var(--mute);text-align:center;padding:24px 8px}
+.hid{display:none}
+.fh{font:700 20px Oswald,sans-serif;margin:14px 0 2px}
+.fc{font-size:14px;color:var(--mute);margin:2px 0}
+.mini{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px 12px;font:600 14px system-ui;margin-top:6px}
+.mini.red{background:var(--red);color:#fff;border-color:var(--red)}
+</style>
+</head>
+<body>
+<main>
+<h1>УДАР<span>.</span></h1>
+
+<section id="tab-train">
+  <div class="card">
+    <div class="row"><label>Раундов</label><div class="step"><button data-k="rounds" data-d="-1">−</button><b id="v-rounds"></b><button data-k="rounds" data-d="1">+</button></div></div>
+    <div class="row"><label>Раунд</label><div class="step"><button data-k="work" data-d="-15">−</button><b id="v-work"></b><button data-k="work" data-d="15">+</button></div></div>
+    <div class="row"><label>Отдых</label><div class="step"><button data-k="rest" data-d="-15">−</button><b id="v-rest"></b><button data-k="rest" data-d="15">+</button></div></div>
+    <div class="row"><label>Темп</label><div class="seg" id="pace"><button data-p="5">Лёгкий</button><button data-p="3.5">Средний</button><button data-p="2.4">Жёсткий</button></div></div>
+    <div class="row"><label>Голос</label><div class="seg" id="vo"><button data-v="1">Вкл</button><button data-v="0">Выкл</button></div></div>
+    <div class="row"><button class="mini" id="vtest">Проверить голос</button><span class="hint" id="vstat"></span></div>
+  </div>
+  <button class="go" id="start">НАЧАТЬ</button>
+  <p class="hint" id="info"></p>
+</section>
+
+<section id="run">
+  <div id="phase"></div>
+  <div id="clock">0:00</div>
+  <div id="rnd"></div>
+  <div id="call"></div>
+  <button class="ghost" id="stop">Закончить</button>
+</section>
+
+<section id="tab-combos" class="hid">
+  <div class="card">
+    <b>Школа чемпионов</b>
+    <p class="hint">Выбери свой рост. Комбинации собраны под стиль, который подходит этому типу бойца.</p>
+    <div class="seg" id="pm"><button data-m="low">Низкий</button><button data-m="mid">Средний</button><button data-m="high">Высокий</button><button data-m="mma">ММА</button></div>
+    <div id="packs"></div>
+  </div>
+  <div class="card">
+    <b>Новая комбинация</b>
+    <input type="text" id="n-name" placeholder="Название, например: Двойка с уходом">
+    <input type="text" id="n-say" placeholder="Что говорить: джеб, кросс, левый хук">
+    <button class="ghost" id="add">Добавить</button>
+    <p class="hint">Если поле «Что говорить» пустое, голос назовёт название.</p>
+  </div>
+  <div class="card" id="list"></div>
+</section>
+
+<section id="tab-hist" class="hid">
+  <div class="card" id="hist"></div>
+  <button class="ghost" id="clr">Очистить историю</button>
+</section>
+</main>
+
+<nav>
+  <button data-t="train" class="on">Тренировка</button>
+  <button data-t="combos">Комбо</button>
+  <button data-t="hist">История</button>
+</nav>
+
+<script>
+const $=s=>document.querySelector(s);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const DEF=[
+ {n:"Двойка",s:"джеб, кросс",on:true},
+ {n:"Тройка",s:"джеб, кросс, левый хук",on:true},
+ {n:"Классика",s:"джеб, кросс, левый хук, кросс",on:true},
+ {n:"Хук-хук",s:"левый хук, правый хук",on:true},
+ {n:"Апперкот",s:"кросс, левый апперкот, правый хук",on:true},
+ {n:"Лоу-кик",s:"джеб, кросс, лоу-кик",on:false},
+ {n:"Колено",s:"джеб, кросс, колено",on:false}
+];
+let combos=store.get("combos",DEF);
+let cfg=store.get("cfg",{rounds:3,work:180,rest:60,pace:3.5,voice:1});
+let hist=store.get("hist",[]);
+const fmt=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+
+function drawCfg(){
+  $("#v-rounds").textContent=cfg.rounds;$("#v-work").textContent=fmt(cfg.work);$("#v-rest").textContent=fmt(cfg.rest);
+  document.querySelectorAll("#pace button").forEach(b=>b.classList.toggle("on",+b.dataset.p===cfg.pace));
+  document.querySelectorAll("#vo button").forEach(b=>b.classList.toggle("on",+b.dataset.v===cfg.voice));
+  const a=combos.filter(c=>c.on).length;
+  $("#info").textContent=a?`Активных комбо: ${a}. Всего времени: ${fmt(cfg.rounds*cfg.work+(cfg.rounds-1)*cfg.rest)}.`:"Включи хотя бы одну комбинацию во вкладке «Комбо».";
+  store.set("cfg",cfg);
+}
+document.querySelectorAll(".step button").forEach(b=>b.onclick=()=>{
+  const k=b.dataset.k,d=+b.dataset.d;
+  const lim={rounds:[1,20],work:[30,600],rest:[0,300]}[k];
+  cfg[k]=Math.min(lim[1],Math.max(lim[0],cfg[k]+d));drawCfg();
+});
+document.querySelectorAll("#pace button").forEach(b=>b.onclick=()=>{cfg.pace=+b.dataset.p;drawCfg()});
+document.querySelectorAll("#vo button").forEach(b=>b.onclick=()=>{cfg.voice=+b.dataset.v;drawCfg()});
+
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  if(running)return;
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  ["train","combos","hist"].forEach(t=>$("#tab-"+t).classList.toggle("hid",t!==b.dataset.t));
+});
+
+function drawList(){
+  const el=$("#list");
+  if(!combos.length){el.innerHTML='<div class="empty">Пока пусто. Добавь первую комбинацию выше.</div>';return}
+  el.innerHTML="";
+  combos.forEach((c,i)=>{
+    const d=document.createElement("div");d.className="combo";
+    const t=document.createElement("div");t.className="nm";t.textContent=c.n;
+    const q=document.createElement("div");q.className="sq";q.textContent=c.s||"";
+    t.appendChild(q);
+    const sw=document.createElement("button");sw.className="sw"+(c.on?" on":"");sw.setAttribute("aria-label","Включить или выключить");
+    sw.onclick=()=>{c.on=!c.on;store.set("combos",combos);drawList();drawCfg()};
+    const x=document.createElement("button");x.className="x";x.textContent="×";x.setAttribute("aria-label","Удалить");
+    x.onclick=()=>{combos.splice(i,1);store.set("combos",combos);drawList();drawCfg()};
+    d.append(t,sw,x);el.appendChild(d);
+  });
+}
+$("#add").onclick=()=>{
+  const n=$("#n-name").value.trim();if(!n)return;
+  combos.unshift({n,s:$("#n-say").value.trim(),on:true});
+  store.set("combos",combos);$("#n-name").value="";$("#n-say").value="";drawList();drawCfg();
+};
+
+function drawHist(){
+  const el=$("#hist");
+  if(!hist.length){el.innerHTML='<div class="empty">Тренировок пока нет. Первая будет после первого раунда.</div>';return}
+  el.innerHTML="";
+  hist.slice().reverse().forEach(h=>{
+    const d=document.createElement("div");d.className="combo";
+    const t=document.createElement("div");t.className="nm";t.textContent=new Date(h.t).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+    const q=document.createElement("div");q.className="sq";q.textContent=`раундов: ${h.r}, время: ${fmt(h.sec)}, комбо: ${h.calls}`;
+    t.appendChild(q);d.appendChild(t);el.appendChild(d);
+  });
+}
+$("#clr").onclick=()=>{hist=[];store.set("hist",hist);drawHist()};
+
+/* звук и голос */
+let ac;
+function beep(f,d,v=.25,type="sine"){
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+  const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);
+  o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}
+}
+function bell(){beep(1180,1.2,.3,"triangle");setTimeout(()=>beep(1180,.9,.25,"triangle"),260)}
+function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+let voice=null;
+function pickVoice(){try{const v=speechSynthesis.getVoices();voice=v.find(x=>/^ru/i.test(x.lang))||null}catch(e){}}
+try{speechSynthesis.onvoiceschanged=pickVoice;pickVoice()}catch(e){}
+let ttsOk=null;
+function showVoice(){
+  const el=$("#vstat");if(!el)return;
+  el.textContent=!("speechSynthesis" in window)?"Голос тут не поддерживается. Открой страницу в Chrome.":ttsOk===false?"Голос не сработал. Проверь громкость мультимедиа и русский голос в настройках телефона.":ttsOk?"Голос работает":"";
+}
+function sayTTS(t,test){
+  if(!cfg.voice&&!test)return;
+  try{
+    if(!("speechSynthesis" in window)){ttsOk=false;showVoice();return}
+    const ss=speechSynthesis;pickVoice();
+    if(ss.speaking||ss.pending)ss.cancel();
+    try{ss.resume()}catch(e){}
+    const u=new SpeechSynthesisUtterance(t);u.lang="ru-RU";
+    if(voice){u.voice=voice;u.lang=voice.lang}
+    u.rate=1.05;u.volume=1;
+    u.onstart=()=>{ttsOk=true;showVoice()};
+    u.onerror=()=>{ttsOk=false;showVoice()};
+    setTimeout(()=>{try{ss.speak(u)}catch(e){ttsOk=false;showVoice()}},60);
+  }catch(e){ttsOk=false;showVoice()}
+}
+/* готовые озвученные клипы (Silero), запасной вариант: голос телефона */
+let MAN=null,bufs={},srcs=[],clipAC=null;
+fetch("audio/manifest.json").then(r=>r.json()).then(m=>{MAN=m}).catch(()=>{});
+function getAC(){try{clipAC=clipAC||new (window.AudioContext||window.webkitAudioContext)();if(clipAC.state==="suspended")clipAC.resume();return clipAC}catch(e){return null}}
+async function loadClip(f){if(bufs[f])return bufs[f];const r=await fetch("audio/"+f);const ab=await r.arrayBuffer();bufs[f]=await getAC().decodeAudioData(ab);return bufs[f]}
+function stopClips(){srcs.forEach(x=>{try{x.stop()}catch(e){}});srcs=[]}
+async function say(t,test){
+  if(!cfg.voice&&!test)return;
+  const parts=String(t).split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+  if(MAN&&parts.length&&parts.every(p=>MAN[p])){
+    try{
+      const ac=getAC();const bs=await Promise.all(parts.map(p=>loadClip(MAN[p])));
+      stopClips();let at=ac.currentTime+.02;
+      bs.forEach(b=>{const x=ac.createBufferSource();x.buffer=b;x.connect(ac.destination);x.start(at);srcs.push(x);at+=b.duration+.04});
+      ttsOk=true;showVoice();return;
+    }catch(e){}
+  }
+  sayTTS(t,test);
+}
+$("#vtest").onclick=()=>{ttsOk=null;$("#vstat").textContent="Слушай...";say("Джеб, кросс, левый хук, правый апперкот",true);setTimeout(()=>{if(ttsOk===null){ttsOk=false;showVoice()}},2500)};
+
+/* тренировка */
+let running=false,timer=null,wl=null;
+function run(){
+  const act=combos.filter(c=>c.on);
+  if(!act.length){alert&&0;$("#info").textContent="Включи хотя бы одну комбинацию во вкладке «Комбо».";return}
+  running=true;
+  $("#tab-train").classList.add("hid");$("#run").style.display="block";
+  try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>wl=l).catch(()=>{})}catch(e){}
+  const t0=Date.now();let calls=0,lastIdx=-1,done=0;
+  let phase="prep",left=5,r=1,sinceCall=0;
+  const ui=()=>{
+    $("#clock").textContent=fmt(left);
+    $("#rnd").textContent=`Раунд ${r} из ${cfg.rounds}`;
+    $("#phase").textContent=phase==="prep"?"ПРИГОТОВЬСЯ":phase==="work"?"БЕЙ":"ОТДЫХ";
+    $("#run").className=phase==="rest"?"run-rest":"";
+  };
+  say("Приготовься");ui();
+  setTimeout(()=>{if(running&&ttsOk!==true&&cfg.voice)$("#call").textContent="Голоса нет: комбо на экране и сигнал"},2000);
+  const finish=()=>{
+    clearInterval(timer);running=false;
+    try{speechSynthesis.cancel()}catch(e){}
+    try{wl&&wl.release()}catch(e){}
+    const sec=Math.round((Date.now()-t0)/1000);
+    if(done>0||calls>0){hist.push({t:Date.now(),r:done,sec,calls});store.set("hist",hist.slice(-100));drawHist()}
+    $("#run").style.display="none";$("#tab-train").classList.remove("hid");
+  };
+  $("#stop").onclick=()=>{finish()};
+  timer=setInterval(()=>{
+    left--;sinceCall++;
+    if(phase==="work"&&left===10){beep(880,.15);}
+    if(phase==="work"&&left>0&&sinceCall>=cfg.pace){
+      sinceCall=0;
+      let i;do{i=Math.floor(Math.random()*act.length)}while(act.length>1&&i===lastIdx);
+      lastIdx=i;calls++;
+      const c=act[i];$("#call").textContent=c.n;say(c.s||c.n);vib(40);if(ttsOk!==true)beep(660,.12,.3,"square");
+    }
+    if(left<=0){
+      if(phase==="prep"){phase="work";left=cfg.work;sinceCall=cfg.pace-1;bell();vib([200]);say("Начали")}
+      else if(phase==="work"){
+        done++;bell();vib([300]);$("#call").textContent="";
+        if(r>=cfg.rounds){say("Тренировка окончена");ui();setTimeout(finish,1500);clearInterval(timer);return}
+        if(cfg.rest>0){phase="rest";left=cfg.rest;say("Отдых")}
+        else{r++;left=cfg.work;sinceCall=cfg.pace-1}
+      }else{r++;phase="work";left=cfg.work;sinceCall=cfg.pace-1;bell();vib([200]);say("Раунд "+r)}
+    }
+    ui();
+  },1000);
+}
+$("#start").onclick=()=>{getAC();beep(1,.01,.001);try{speechSynthesis.cancel()}catch(e){}run()};
+
+/* школа чемпионов */
+const PK={
+low:{t:"Низкий, до 175 см",d:"Ближний бой: нырки, давление, хуки и апперкоты снизу. Сокращай дистанцию и бей на выходе из нырка.",f:[
+{n:"Майк Тайсон",c:[["Тайсон: корпус-апперкот","правый хук в корпус, правый апперкот"],["Тайсон: нырок-хук","нырок, левый хук, правый хук"],["Тайсон: джеб-корпус-хук","джеб, правый в корпус, левый хук"]]},
+{n:"Рокки Марсиано",c:[["Марсиано: Сьюзи-Кью","джеб, правый размашистый сверху"],["Марсиано: давление","правый в корпус, правый в голову, левый хук"]]},
+{n:"Джо Фрейзер",c:[["Фрейзер: нырок-хук","двойной джеб, нырок, левый хук"],["Фрейзер: хук в корпус","левый хук в корпус, левый хук в голову"]]},
+{n:"Роберто Дюран",c:[["Дюран: вход","джеб, правый, левый хук в корпус, левый хук в голову"],["Дюран: ближний бой","шаг внутрь, правый в корпус, левый апперкот"]]}]},
+mid:{t:"Средний, 175–185 см",d:"Универсал: работай на любой дистанции, меняй уровни, голова и корпус по очереди.",f:[
+{n:"Мэнни Пакьяо",c:[["Пакьяо: двойной джеб","двойной джеб, левый прямой"],["Пакьяо: серия","левый прямой, правый хук, левый прямой"]]},
+{n:"Флойд Мейвезер",c:[["Мейвезер: прямой-хук","джеб, правый прямой, левый хук"],["Мейвезер: контратака","плечо, правый прямой, левый хук"],["Мейвезер: корпус-голова","джеб в корпус, джеб в голову, правый"]]},
+{n:"Василий Ломаченко",c:[["Ломаченко: корпус-апперкот","правый хук в корпус, правый апперкот"],["Ломаченко: сбей перчатку","сбей перчатку, джеб, правый"],["Ломаченко: с угла","шаг в сторону, левый хук, правый"]]},
+{n:"Сауль Канело Альварес",c:[["Канело: хук-хук","левый хук в корпус, левый хук в голову, правый"],["Канело: джеб-корпус","джеб, правый в корпус, левый хук"]]}]},
+high:{t:"Высокий, от 185 см",d:"Дальний бой: длинный джеб держит дистанцию, прямые и шаги назад. Не стой на линии ответа.",f:[
+{n:"Мохаммед Али",c:[["Али: три джеба","джеб, джеб, джеб, правый прямой"],["Али: ударил и ушёл","джеб, правый, шаг назад"]]},
+{n:"Тайсон Фьюри",c:[["Фьюри: голова-корпус","джеб в голову, джеб в корпус, правый"],["Фьюри: прямой-хук","джеб, правый прямой, левый хук в корпус"]]},
+{n:"Александр Усик",c:[["Усик: сбей и бей","прижми перчатку, джеб, кросс"],["Усик: с угла","джеб, шаг в сторону, кросс, левый хук"]]},
+{n:"Томми Хирнс",c:[["Хирнс: джеб-кросс-уход","двойной джеб, правый прямой, шаг назад"]]},
+{n:"Владимир Кличко",c:[["Кличко: прямые","джеб, правый прямой, левый хук"],["Кличко: двойной правый","правый, правый, левый хук"]]},
+{n:"Приём: уклон",c:[["Уклон и контр","уклон, шаг назад, правый контр"]]}]},
+mma:{t:"ММА, все типы роста",d:"Удары руками, ногами, коленями и локтями, плюс входы в клинч. Работай на груше или в тени, ноги и колени тоже в счёт.",f:[
+{n:"Фёдор Емельяненко (183 см)",c:[["Фёдор: право-лево-право","правый, левый, правый, левый апперкот, правый сверху"],["Фёдор: размашистый вход","правый размашистый сверху, шаг вперёд, клинч, колено"],["Фёдор: хук-хук","левый хук, правый хук, нырок в клинч"],["Фёдор: корпус","джеб, правый, средний кик в корпус, правый"]]},
+{n:"Александр Емельяненко",c:[["Емельяненко: бомбы","правый, левый хук, правый апперкот, правый хук"]]},
+{n:"Мирко Крокоп",c:[["Крокоп: высокий кик","джеб, левый хай-кик"],["Крокоп: лоу и хай","левый лоу-кик, левый лоу-кик, левый хай-кик"],["Крокоп: прямой и кик","левый прямой, правый, левый кик в корпус"]]},
+{n:"Андерсон Сильва",c:[["Сильва: фронт-кик","джеб, правый, фронт-кик в корпус, колено"],["Сильва: контратака","уклон, левый хук, правый, шаг назад"]]},
+{n:"Конор Макгрегор",c:[["Конор: левый прямой","левый прямой, левый прямой, правый хук"],["Конор: кик","джеб, левый прямой, левый боковой в голову"]]},
+{n:"Исраэль Адесанья",c:[["Адесанья: дистанция","джеб, правый, фронт-кик, шаг назад"],["Адесанья: контр","отклон, левый хук, правый, лоу-кик"]]},
+{n:"Макс Холлоуэй",c:[["Холлоуэй: объём","джеб, джеб, правый, левый хук, лоу-кик"],["Холлоуэй: корпус","джеб, правый, левый в корпус, левый хук"]]},
+{n:"Алекс Перейра",c:[["Перейра: хук и лоу","левый хук, правый, левый лоу-кик"],["Перейра: лоу-кик","левый лоу-кик, левый лоу-кик, левый хук"]]},
+{n:"Джон Джонс",c:[["Джонс: косой удар","джеб, косой удар в колено, правый"],["Джонс: локоть","джеб, правый, вращающийся локоть, колено"],["Джонс: кик в корпус","джеб, правый, боковой в корпус"]]},
+{n:"Хабиб Нурмагомедов",c:[["Хабиб: вход в ноги","джеб, правый, пробив в ноги, прижми к сетке"],["Хабиб: от сетки","прижми, колено в корпус, правый хук"]]},
+{n:"Жорж Сен-Пьер",c:[["GSP: джеб и вход","двойной джеб, правый, пробив в ноги"],["GSP: фронт-кик","джеб, фронт-кик, левый прямой"]]}]}};
+let pmode=cfg.pm||"mid";
+function loadPack(items,only){
+  items.forEach(([n,s])=>{const f=combos.find(c=>c.n===n);if(f){f.on=true}else combos.unshift({n,s,on:true})});
+  if(only){const names=items.map(i=>i[0]);combos.forEach(c=>{if(!names.includes(c.n))c.on=false})}
+  store.set("combos",combos);drawList();drawCfg();
+}
+function drawPacks(){
+  document.querySelectorAll("#pm button").forEach(b=>b.classList.toggle("on",b.dataset.m===pmode));
+  const m=PK[pmode],el=$("#packs");el.innerHTML="";
+  const d=document.createElement("p");d.className="hint";d.textContent=m.t+". "+m.d;el.appendChild(d);
+  const all=document.createElement("button");all.className="mini red";all.textContent="Взять весь режим и включить только его";
+  all.onclick=()=>{loadPack(m.f.flatMap(f=>f.c),true);all.textContent="Готово, комбо во вкладке ниже"};
+  el.appendChild(all);
+  m.f.forEach(f=>{
+    const h=document.createElement("div");h.className="fh";h.textContent=f.n;el.appendChild(h);
+    f.c.forEach(c=>{const p=document.createElement("div");p.className="fc";p.textContent=c[1];el.appendChild(p)});
+    const b=document.createElement("button");b.className="mini";b.textContent="Добавить";
+    b.onclick=()=>{loadPack(f.c,false);b.textContent="Добавлено"};el.appendChild(b);
+  });
+}
+document.querySelectorAll("#pm button").forEach(b=>b.onclick=()=>{pmode=b.dataset.m;cfg.pm=pmode;store.set("cfg",cfg);drawPacks()});
+
+drawCfg();drawList();drawHist();drawPacks();
+</script>
+</body>
+</html>
