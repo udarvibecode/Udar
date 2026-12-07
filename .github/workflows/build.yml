@@ -15,6 +15,7 @@ jobs:
         env:
           VOICE: aidar
         run: |
+          pip install numpy scipy 
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           python gen_audio.py
           cp index.html www/index.html
