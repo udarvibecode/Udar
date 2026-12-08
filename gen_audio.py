@@ -35,21 +35,26 @@ def run_edge():
     import edge_tts
     sem = asyncio.Semaphore(4)
     manifest = {}
+    fails = [0]
     async def one(p):
         path = "www/audio/" + fname(p, "mp3")
-        for attempt in range(4):
+        for attempt in range(3):
             try:
                 async with sem:
-                    await edge_tts.Communicate(say_text(p), EDGE_VOICE, rate=EDGE_RATE).save(path)
+                    await asyncio.wait_for(
+                        edge_tts.Communicate(say_text(p), EDGE_VOICE, rate=EDGE_RATE).save(path), 20)
                 if os.path.getsize(path) > 500:
                     manifest[p] = os.path.basename(path)
                     return
             except Exception as e:
-                print("retry", p, e)
-                await asyncio.sleep(1.5)
+                fails[0] += 1
+                print("retry", p, repr(e), flush=True)
+                if fails[0] >= 6:
+                    raise RuntimeError("edge-tts не отвечает, переходим на Silero")
+                await asyncio.sleep(1)
         raise RuntimeError("edge failed on " + p)
     async def main():
-        await asyncio.gather(*(one(p) for p in phrases))
+        await asyncio.wait_for(asyncio.gather(*(one(p) for p in phrases)), 300)
     asyncio.run(main())
     return manifest
 
