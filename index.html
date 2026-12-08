@@ -216,20 +216,49 @@ function sayTTS(t,test){
     setTimeout(()=>{try{ss.speak(u)}catch(e){ttsOk=false;showVoice()}},60);
   }catch(e){ttsOk=false;showVoice()}
 }
-/* готовые озвученные клипы (Silero), запасной вариант: голос телефона */
+/* озвучка из готовых клипов-кирпичиков, запасной вариант: голос телефона */
 let MAN=null,bufs={},srcs=[],clipAC=null;
 fetch("audio/manifest.json").then(r=>r.json()).then(m=>{MAN=m}).catch(()=>{});
 function getAC(){try{clipAC=clipAC||new (window.AudioContext||window.webkitAudioContext)();if(clipAC.state==="suspended")clipAC.resume();return clipAC}catch(e){return null}}
-async function loadClip(f){if(bufs[f])return bufs[f];const r=await fetch("audio/"+f);const ab=await r.arrayBuffer();bufs[f]=await getAC().decodeAudioData(ab);return bufs[f]}
+async function loadClip(f){
+  if(bufs[f])return bufs[f];
+  const r=await fetch("audio/"+f);const ab=await r.arrayBuffer();
+  const b=await getAC().decodeAudioData(ab);
+  const d=b.getChannelData(0),th=.015;let s=0,e=d.length-1;
+  while(s<e&&Math.abs(d[s])<th)s++;
+  while(e>s&&Math.abs(d[e])<th)e--;
+  const sr=b.sampleRate,pad=Math.round(sr*.015);
+  s=Math.max(0,s-pad);e=Math.min(d.length-1,e+pad);
+  return bufs[f]={b,o:s/sr,d:Math.max(.05,(e-s)/sr)};
+}
+function planClips(t){
+  const out=[];
+  const segs=String(t).split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+  for(const seg of segs){
+    const w=seg.split(/\s+/);let i=0;
+    while(i<w.length){
+      let hit=0;
+      for(let n=Math.min(4,w.length-i);n>0;n--){
+        const k=w.slice(i,i+n).join(" ");
+        if(MAN[k]){out.push({f:MAN[k],last:i+n>=w.length});hit=n;break}
+      }
+      if(!hit)return null;
+      i+=hit;
+    }
+  }
+  return out;
+}
 function stopClips(){srcs.forEach(x=>{try{x.stop()}catch(e){}});srcs=[]}
 async function say(t,test){
   if(!cfg.voice&&!test)return;
-  const parts=String(t).split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
-  if(MAN&&parts.length&&parts.every(p=>MAN[p])){
+  const plan=MAN?planClips(t):null;
+  if(plan&&plan.length){
     try{
-      const ac=getAC();const bs=await Promise.all(parts.map(p=>loadClip(MAN[p])));
-      stopClips();let at=ac.currentTime+.02;
-      bs.forEach(b=>{const x=ac.createBufferSource();x.buffer=b;x.connect(ac.destination);x.start(at);srcs.push(x);at+=b.duration+.04});
+      const ac=getAC();const cl=await Promise.all(plan.map(p=>loadClip(p.f)));
+      stopClips();
+      const base=cfg.pace<=2.4?.06:cfg.pace<=3.5?.1:.16;
+      let at=ac.currentTime+.02;
+      cl.forEach((c,i)=>{const x=ac.createBufferSource();x.buffer=c.b;x.connect(ac.destination);x.start(at,c.o,c.d);srcs.push(x);at+=c.d+(plan[i].last?base:base*.5)});
       ttsOk=true;showVoice();return;
     }catch(e){}
   }
