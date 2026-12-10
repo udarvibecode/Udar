@@ -1,0 +1,175 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Voice clips
+        env:
+          VOICE: aidar
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: |
+          pip install numpy scipy
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          cat > gen_audio.py <<'PYEOF'
+          """Озвучка клипов-кирпичиков. Приоритет: ElevenLabs (если задан ключ), запасной вариант Silero."""
+          import re, json, hashlib, os, sys, shutil, time, urllib.request, urllib.error
+          from concurrent.futures import ThreadPoolExecutor
+
+          KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+          ELEVEN_VOICE = os.environ.get("ELEVEN_VOICE", "Brian")     # имя голоса из списка в логе
+          ELEVEN_SPEED = float(os.environ.get("ELEVEN_SPEED", "1.15"))   # 0.7 .. 1.2
+          SILERO_VOICE = os.environ.get("VOICE", "aidar")
+          PRON = {"джеб": "джэб", "сайд-степ": "сайд степ"}
+          EXTRA = ["двойка", "тройка", "левый хук", "правый хук", "левый апперкот", "правый апперкот",
+                   "оверхэнд", "по корпусу", "по печени", "лоу кик", "мидл кик", "хай кик", "колено", "локоть",
+                   "уклон влево", "уклон вправо", "нырок", "сайд-степ", "взрыв", "приготовься", "начали",
+                   "отдых", "тренировка окончена"] + [f"раунд {i}" for i in range(1, 21)]
+
+          html = open("index.html", encoding="utf-8").read()
+          phrases = set(EXTRA)
+          for s in re.findall(r'"([^"\n]{1,80})"', html):
+              if re.fullmatch(r"[А-Яа-яЁё\- ,]+", s):
+                  for p in s.split(","):
+                      p = p.strip().lower()
+                      if 1 <= len(p) <= 40:
+                          phrases.add(p)
+                          phrases.update(p.split())          # отдельные слова: чтобы собирать свои комбо
+          phrases = sorted(phrases)
+
+          def say_text(p):
+              if p in PRON:
+                  return PRON[p]
+              return " ".join(PRON.get(w, w) for w in p.replace("-", " ").split())
+
+          def fname(p, ext):
+              return hashlib.md5(p.encode()).hexdigest()[:10] + "." + ext
+
+          total_chars = sum(len(say_text(p)) for p in phrases)
+          print("clips:", len(phrases), "chars:", total_chars, flush=True)
+
+          def run_eleven():
+              pick = None
+              try:
+                  req = urllib.request.Request("https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": KEY})
+                  voices = json.load(urllib.request.urlopen(req, timeout=30))["voices"]
+                  print("доступные голоса:", [v["name"] for v in voices], flush=True)
+                  for nm in [ELEVEN_VOICE, "Brian", "Adam", "Josh", "Daniel", "Antoni", "Arnold", "George", "Callum", "Charlie"]:
+                      pick = next((v for v in voices if nm.lower() in v["name"].lower()), None)
+                      if pick:
+                          break
+                  if pick is None and voices:
+                      pick = voices[0]
+              except Exception as e:
+                  print("список голосов не получен (%r), берём Adam по умолчанию" % (e,), flush=True)
+              if pick is None:
+                  pick = {"name": "Adam", "voice_id": "pNInz6obpgDQGcFmaJgB"}
+              voice_id = os.environ.get("ELEVEN_VOICE_ID", "").strip() or pick["voice_id"]
+              print("используем голос:", pick["name"], voice_id, flush=True)
+              state = {"model": "eleven_multilingual_v2" if total_chars <= 8500 else "eleven_flash_v2_5", "abort": False}
+              print("модель:", state["model"], flush=True)
+              settings = {"stability": 0.5, "similarity_boost": 0.75, "speed": ELEVEN_SPEED}
+              url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128"
+
+              def one(p):
+                  path = "www/audio/" + fname(p, "mp3")
+                  for attempt in range(4):
+                      if state["abort"]:
+                          raise RuntimeError("прервано")
+                      body = json.dumps({"text": say_text(p), "model_id": state["model"], "voice_settings": settings}).encode()
+                      r = urllib.request.Request(url, data=body, headers={
+                          "xi-api-key": KEY, "Content-Type": "application/json", "Accept": "audio/mpeg"})
+                      try:
+                          with urllib.request.urlopen(r, timeout=40) as resp:
+                              data = resp.read()
+                          if len(data) > 500:
+                              open(path, "wb").write(data)
+                              return p, os.path.basename(path)
+                      except urllib.error.HTTPError as e:
+                          msg = e.read()[:300]
+                          low = msg.lower()
+                          print("HTTP", e.code, p, msg, flush=True)
+                          if e.code in (400, 404, 422) and b"model" in low and state["model"] != "eleven_flash_v2_5":
+                              state["model"] = "eleven_flash_v2_5"      # эта модель недоступна, берём быструю
+                          elif e.code in (400, 422) and "speed" in settings:
+                              settings.pop("speed")                     # speed не поддерживается, пробуем без него
+                          elif e.code in (400, 401, 402, 403, 422):
+                              state["abort"] = True
+                              hint = ""
+                              if b"unusual" in low:
+                                  hint = " | ElevenLabs блокирует бесплатный план при запросах из облака GitHub"
+                              raise RuntimeError("ElevenLabs отказал: %s %s%s" % (e.code, msg, hint))
+                          else:
+                              time.sleep(2 * (attempt + 1))
+                      except Exception as e:
+                          print("retry", p, repr(e), flush=True)
+                          time.sleep(2)
+                  raise RuntimeError("не удалось озвучить: " + p)
+
+              with ThreadPoolExecutor(max_workers=2) as ex:
+                  return dict(ex.map(one, phrases))
+
+          def run_silero():
+              import torch, wave
+              from array import array
+              SR = 24000
+              if not os.path.exists("model.pt"):
+                  torch.hub.download_url_to_file("https://models.silero.ai/models/tts/ru/v5_ru.pt", "model.pt")
+              model = torch.package.PackageImporter("model.pt").load_pickle("tts_models", "model")
+              model.to(torch.device("cpu"))
+              manifest = {}
+              for p in phrases:
+                  audio = model.apply_tts(text=say_text(p), speaker=SILERO_VOICE, sample_rate=SR)
+                  pcm = audio.clamp(-1, 1).mul(32767).short().tolist()
+                  name = fname(p, "wav")
+                  with wave.open("www/audio/" + name, "wb") as w:
+                      w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+                      w.writeframes(array("h", pcm).tobytes())
+                  manifest[p] = name
+              return manifest
+
+          def fresh():
+              shutil.rmtree("www/audio", ignore_errors=True)
+              os.makedirs("www/audio", exist_ok=True)
+
+          fresh()
+          manifest = None
+          if KEY:
+              try:
+                  manifest = run_eleven()
+                  print("engine: elevenlabs", flush=True)
+              except Exception as e:
+                  print("ELEVENLABS FAILED, fallback to Silero:", e, flush=True)
+                  fresh()
+          else:
+              print("ключа ELEVENLABS_API_KEY нет, используем Silero", flush=True)
+          if manifest is None:
+              manifest = run_silero()
+              print("engine: silero", flush=True)
+          json.dump(manifest, open("www/audio/manifest.json", "w", encoding="utf-8"), ensure_ascii=False)
+          print("done", len(manifest))
+          PYEOF
+          python gen_audio.py
+          cp index.html www/index.html
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm install
+      - run: npx cap add android
+      - run: npx cap sync android
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: udar-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
